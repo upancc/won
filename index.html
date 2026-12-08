@@ -40,7 +40,7 @@
       background: black;
       border-radius: 16px;
       overflow: hidden;
-      margin-top: 25px;
+      margin-top: 20px;
     }
 
     video, canvas {
@@ -56,21 +56,37 @@
       pointer-events: none;
     }
 
-    .buttons {
+    #drawingCanvas {
+      z-index: 1;
+    }
+
+    #canvas {
+      z-index: 2;
+    }
+
+    .buttons, .toolbar {
       display: flex;
       justify-content: center;
-      gap: 12px;
-      margin-top: 20px;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 15px;
     }
 
     button {
-      padding: 14px 24px;
+      padding: 12px 18px;
       border: none;
       border-radius: 10px;
+      background: #334155;
       color: white;
-      font-size: 16px;
+      font-size: 15px;
       font-weight: bold;
       cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
     }
 
     #startBtn {
@@ -81,29 +97,45 @@
       background: #dc2626;
     }
 
-    button:disabled {
-      opacity: 0.4;
-      cursor: not-allowed;
+    .active {
+      background: #2563eb;
+    }
+
+    .toolbar {
+      background: #1e293b;
+      padding: 15px;
+      border-radius: 12px;
+    }
+
+    input[type="color"] {
+      width: 48px;
+      height: 38px;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    #clearBtn {
+      background: #dc2626;
     }
 
     #status {
       background: #1e293b;
-      padding: 16px;
+      padding: 15px;
       border-radius: 10px;
-      margin-top: 20px;
-      line-height: 1.6;
+      margin-top: 15px;
     }
 
     .dashboard {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      gap: 12px;
+      gap: 10px;
       margin-top: 15px;
     }
 
     .panel {
       background: #1e293b;
-      padding: 20px 10px;
+      padding: 18px 10px;
       border-radius: 12px;
     }
 
@@ -111,22 +143,22 @@
       display: block;
       font-size: 24px;
       color: #facc15;
-      margin-top: 10px;
+      margin-top: 8px;
       overflow-wrap: anywhere;
     }
 
-    #moveState.start {
+    .panel strong.start {
       color: #4ade80;
     }
 
-    #moveState.stop {
+    .panel strong.stop {
       color: #f87171;
     }
 
     .guide {
       background: #1e293b;
-      border-radius: 12px;
       padding: 15px;
+      border-radius: 12px;
       margin-top: 15px;
       line-height: 1.8;
     }
@@ -146,17 +178,44 @@
     <h1>AI INTERACTION LAB</h1>
 
     <p class="subtitle">
-      손동작으로 노란색 공을 제어해 보세요!
+      손동작으로 공을 움직이고 그림을 그려 보세요!
     </p>
 
+    <div class="buttons">
+      <button id="ballModeBtn" class="active">
+        공 이동 모드
+      </button>
+
+      <button id="drawModeBtn">
+        그림 모드
+      </button>
+    </div>
+
     <div class="camera-box">
+
       <video id="video" autoplay playsinline muted></video>
+
+      <!-- 그림을 저장하는 캔버스 -->
+      <canvas id="drawingCanvas"></canvas>
+
+      <!-- 손의 특징점과 공을 표시하는 캔버스 -->
       <canvas id="canvas"></canvas>
+
     </div>
 
     <div class="buttons">
       <button id="startBtn" disabled>카메라 켜기</button>
       <button id="stopBtn" disabled>카메라 끄기</button>
+    </div>
+
+    <div class="toolbar" id="drawingToolbar" hidden>
+
+      <label for="penColor">선 색상</label>
+
+      <input type="color" id="penColor" value="#ff3366">
+
+      <button id="clearBtn">그림 지우기</button>
+
     </div>
 
     <div id="status" role="status">
@@ -171,7 +230,7 @@
       </div>
 
       <div class="panel">
-        공 이동 상태
+        현재 작동 상태
         <strong id="moveState" class="stop">STOP</strong>
       </div>
 
@@ -185,12 +244,17 @@
         <strong id="yValue">-</strong>
       </div>
 
+      <div class="panel" style="grid-column: span 2;">
+        엄지와 검지 사이 거리
+        <strong id="distanceValue">-</strong>
+      </div>
+
     </div>
 
-    <div class="guide">
-      🖐 손바닥 펼치기 : START<br>
-      ✊ 주먹 쥐기 : STOP<br>
-      ✌ 기타 손동작 : 이전 상태 유지
+    <div class="guide" id="guide">
+      손바닥 펼치기 : START<br>
+      주먹 쥐기 : STOP<br>
+      기타 손동작 : 이전 상태 유지
     </div>
 
     <p class="privacy">
@@ -203,33 +267,76 @@
   <script type="module">
 
     const video = document.getElementById("video");
+
     const canvas = document.getElementById("canvas");
     const ctx = canvas.getContext("2d");
 
+    const drawingCanvas =
+      document.getElementById("drawingCanvas");
+
+    const drawCtx =
+      drawingCanvas.getContext("2d");
+
     const startBtn = document.getElementById("startBtn");
     const stopBtn = document.getElementById("stopBtn");
+
+    const ballModeBtn =
+      document.getElementById("ballModeBtn");
+
+    const drawModeBtn =
+      document.getElementById("drawModeBtn");
+
+    const drawingToolbar =
+      document.getElementById("drawingToolbar");
+
+    const penColor = document.getElementById("penColor");
+    const clearBtn = document.getElementById("clearBtn");
+
     const status = document.getElementById("status");
+    const guide = document.getElementById("guide");
 
     const xValue = document.getElementById("xValue");
     const yValue = document.getElementById("yValue");
 
-    const gestureName = document.getElementById("gestureName");
-    const moveState = document.getElementById("moveState");
+    const gestureName =
+      document.getElementById("gestureName");
 
-    const cameraBox = document.querySelector(".camera-box");
+    const moveState =
+      document.getElementById("moveState");
+
+    const distanceValue =
+      document.getElementById("distanceValue");
+
+    const cameraBox =
+      document.querySelector(".camera-box");
 
     let GestureRecognizer;
     let drawingUtils;
     let gestureRecognizer = null;
+
     let stream = null;
     let running = false;
     let animationId = null;
     let lastVideoTime = -1;
 
-    // 공 이동 상태: 처음에는 정지
+    // 현재 모드
+    let mode = "ball";
+
+    // 공 이동 상태
     let isMoving = false;
 
-    // 공의 위치와 크기
+    // 그림 그리기 상태
+    let isDrawing = false;
+
+    // 이전 검지 위치
+    let previousPoint = null;
+
+    // 그림 그리기 기준 거리
+    const DRAW_DISTANCE = 25;
+
+    // 선 굵기
+    const PEN_WIDTH = 5;
+
     const ball = {
       x: 0.5,
       y: 0.5,
@@ -256,22 +363,23 @@
         drawingUtils = new mediapipe.DrawingUtils(ctx);
 
         gestureRecognizer =
-          await GestureRecognizer.createFromOptions(vision, {
+          await GestureRecognizer.createFromOptions(
+            vision, {
 
-            baseOptions: {
-              modelAssetPath:
-                "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task",
-              delegate: "CPU"
-            },
+              baseOptions: {
+                modelAssetPath:
+                  "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task",
+                delegate: "CPU"
+              },
 
-            runningMode: "VIDEO",
-            numHands: 1,
+              runningMode: "VIDEO",
+              numHands: 1,
 
-            minHandDetectionConfidence: 0.5,
-            minHandPresenceConfidence: 0.5,
-            minTrackingConfidence: 0.5
-
-          });
+              minHandDetectionConfidence: 0.5,
+              minHandPresenceConfidence: 0.5,
+              minTrackingConfidence: 0.5
+            }
+          );
 
         status.textContent =
           "AI 준비 완료! 카메라를 켜 주세요.";
@@ -287,12 +395,70 @@
       }
     }
 
-    // 2. 카메라 켜기
+    // 2. 모드 전환
+    function setMode(newMode) {
+
+      mode = newMode;
+
+      isDrawing = false;
+      previousPoint = null;
+
+      ballModeBtn.classList.toggle(
+        "active", mode === "ball"
+      );
+
+      drawModeBtn.classList.toggle(
+        "active", mode === "draw"
+      );
+
+      drawingToolbar.style.display =
+        mode === "draw" ? "flex" : "none";
+
+      drawingCanvas.style.visibility =
+        mode === "draw" ? "visible" : "hidden";
+
+      ctx.clearRect(
+        0, 0, canvas.width, canvas.height
+      );
+
+      if (mode === "ball") {
+
+        guide.innerHTML =
+          "손바닥 펼치기 : START<br>" +
+          "주먹 쥐기 : STOP<br>" +
+          "기타 손동작 : 이전 상태 유지";
+
+        updateState(isMoving ? "START" : "STOP");
+
+      } else {
+
+        guide.innerHTML =
+          "엄지와 검지를 모으면 그림 그리기<br>" +
+          "손가락을 벌리면 그리기 정지<br>" +
+          "기준 거리 : 25px 미만";
+
+        updateState("STOP");
+      }
+    }
+
+    // 3. 작동 상태 표시
+    function updateState(state) {
+
+      moveState.textContent = state;
+
+      moveState.className =
+        state === "START" || state === "DRAW"
+          ? "start"
+          : "stop";
+    }
+
+    // 4. 카메라 켜기
     async function startCamera() {
 
       if (!gestureRecognizer || stream) return;
 
       startBtn.disabled = true;
+
       status.textContent = "카메라 연결 중입니다.";
 
       try {
@@ -301,19 +467,20 @@
           throw new Error("HTTPS 주소로 접속해 주세요.");
         }
 
-        stream = await navigator.mediaDevices.getUserMedia({
+        stream =
+          await navigator.mediaDevices.getUserMedia({
 
-          video: {
-            facingMode: "user",
-            width: { ideal: 640 },
-            height: { ideal: 480 }
-          },
+            video: {
+              facingMode: "user",
+              width: { ideal: 640 },
+              height: { ideal: 480 }
+            },
 
-          audio: false
-
-        });
+            audio: false
+          });
 
         video.srcObject = stream;
+
         await video.play();
 
         resizeCanvas();
@@ -322,15 +489,15 @@
         ball.y = 0.5;
 
         isMoving = false;
-        updateMoveState();
+        isDrawing = false;
+        previousPoint = null;
+
+        updateState("STOP");
 
         running = true;
         lastVideoTime = -1;
 
         stopBtn.disabled = false;
-
-        status.textContent =
-          "손바닥을 펼쳐 공 이동을 시작하세요.";
 
         detectHand();
 
@@ -348,57 +515,47 @@
           status.textContent =
             "카메라를 찾을 수 없습니다.";
 
-        } else if (error.name === "NotReadableError") {
-
-          status.textContent =
-            "다른 프로그램이 카메라를 사용 중인지 확인해 주세요.";
-
         } else {
 
           status.textContent =
             "카메라 오류: " + error.message;
-
         }
       }
     }
 
-    // 3. 영상과 캔버스 크기 맞추기
+    // 5. 영상과 두 캔버스의 크기 맞추기
     function resizeCanvas() {
 
       if (!video.videoWidth || !video.videoHeight) return;
 
+      // 기존 그림을 임시 보관
+      const saved = document.createElement("canvas");
+
+      saved.width = drawingCanvas.width;
+      saved.height = drawingCanvas.height;
+
+      saved.getContext("2d").drawImage(
+        drawingCanvas, 0, 0
+      );
+
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
 
+      drawingCanvas.width = video.videoWidth;
+      drawingCanvas.height = video.videoHeight;
+
+      // 크기가 바뀌어도 기존 그림 복원
+      drawCtx.drawImage(
+        saved,
+        0, 0,
+        drawingCanvas.width,
+        drawingCanvas.height
+      );
+
       cameraBox.style.aspectRatio =
         `${video.videoWidth} / ${video.videoHeight}`;
-    }
 
-    // 4. START / STOP 화면 표시
-    function updateMoveState() {
-
-      moveState.textContent =
-        isMoving ? "START" : "STOP";
-
-      moveState.className =
-        isMoving ? "start" : "stop";
-    }
-
-    // 5. 손동작에 따른 이동 상태 변경
-    function controlBall(gesture) {
-
-      if (gesture === "Open_Palm") {
-
-        isMoving = true;
-
-      } else if (gesture === "Closed_Fist") {
-
-        isMoving = false;
-
-      }
-
-      // 기타 손동작은 이전 상태 유지
-      updateMoveState();
+      previousPoint = null;
     }
 
     // 6. 노란색 공 그리기
@@ -425,7 +582,86 @@
       ctx.restore();
     }
 
-    // 7. 실시간 손 인식
+    // 7. 엄지와 검지 사이 픽셀 거리 계산
+    function getDistance(thumb, index) {
+
+      const dx =
+        (thumb.x - index.x) * canvas.width;
+
+      const dy =
+        (thumb.y - index.y) * canvas.height;
+
+      return Math.hypot(dx, dy);
+    }
+
+    // 8. 그림 그리기
+    function drawLine(indexFinger, distance) {
+
+      const x = indexFinger.x * drawingCanvas.width;
+      const y = indexFinger.y * drawingCanvas.height;
+
+      // 25px 미만이면 그리기
+      isDrawing = distance < DRAW_DISTANCE;
+
+      if (isDrawing) {
+
+        drawCtx.strokeStyle = penColor.value;
+        drawCtx.fillStyle = penColor.value;
+        drawCtx.lineWidth = PEN_WIDTH;
+        drawCtx.lineCap = "round";
+        drawCtx.lineJoin = "round";
+
+        if (previousPoint !== null) {
+
+          drawCtx.beginPath();
+
+          drawCtx.moveTo(
+            previousPoint.x,
+            previousPoint.y
+          );
+
+          drawCtx.lineTo(x, y);
+          drawCtx.stroke();
+
+        } else {
+
+          // 그리기 시작 위치에 점 표시
+          drawCtx.beginPath();
+          drawCtx.arc(
+            x, y, PEN_WIDTH / 2, 0, Math.PI * 2
+          );
+          drawCtx.fill();
+        }
+
+        previousPoint = { x, y };
+
+        updateState("DRAW");
+
+      } else {
+
+        // 손가락을 벌리면 선 연결 중단
+        previousPoint = null;
+
+        updateState("STOP");
+      }
+
+      // 검지 끝에 현재 펜 위치 표시
+      ctx.beginPath();
+
+      ctx.arc(x, y, 8, 0, Math.PI * 2);
+
+      ctx.fillStyle = isDrawing
+        ? penColor.value
+        : "#ffffff";
+
+      ctx.fill();
+
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // 9. 실시간 손 인식
     function detectHand() {
 
       if (!running) return;
@@ -452,6 +688,7 @@
               performance.now()
             );
 
+          // 특징점 캔버스만 지우기
           ctx.clearRect(
             0, 0, canvas.width, canvas.height
           );
@@ -460,7 +697,6 @@
 
             const landmarks = result.landmarks[0];
 
-            // 손의 연결선 그리기
             drawingUtils.drawConnectors(
               landmarks,
               GestureRecognizer.HAND_CONNECTIONS,
@@ -470,7 +706,6 @@
               }
             );
 
-            // 특징점 21개 그리기
             drawingUtils.drawLandmarks(
               landmarks,
               {
@@ -480,51 +715,63 @@
               }
             );
 
-            // 현재 손동작 이름 가져오기
             const gesture =
               result.gestures?.[0]?.[0]?.categoryName
               || "None";
 
             gestureName.textContent = gesture;
 
-            // 손동작에 따라 START / STOP 결정
-            controlBall(gesture);
-
-            // 검지 끝 좌표
+            // 엄지 끝 4번, 검지 끝 8번
+            const thumb = landmarks[4];
             const indexFinger = landmarks[8];
 
-            // START 상태에서만 공 위치 변경
-            if (isMoving) {
+            const distance =
+              getDistance(thumb, indexFinger);
 
-              ball.x = indexFinger.x;
-              ball.y = indexFinger.y;
+            distanceValue.textContent =
+              distance.toFixed(1) + " px";
 
-            }
-
-            // 검지 끝을 빨간색으로 표시
-            ctx.beginPath();
-
-            ctx.arc(
-              indexFinger.x * canvas.width,
-              indexFinger.y * canvas.height,
-              6,
-              0,
-              Math.PI * 2
-            );
-
-            ctx.fillStyle = "#ff3333";
-            ctx.fill();
-
-            // 화면 방향에 맞는 좌표 표시
             xValue.textContent =
               (1 - indexFinger.x).toFixed(3);
 
             yValue.textContent =
               indexFinger.y.toFixed(3);
 
-            status.textContent = isMoving
-              ? "START : 검지로 공을 움직여 보세요."
-              : "STOP : 공이 정지했습니다.";
+            // 공 이동 모드
+            if (mode === "ball") {
+
+              if (gesture === "Open_Palm") {
+
+                isMoving = true;
+
+              } else if (gesture === "Closed_Fist") {
+
+                isMoving = false;
+              }
+
+              if (isMoving) {
+
+                ball.x = indexFinger.x;
+                ball.y = indexFinger.y;
+              }
+
+              updateState(
+                isMoving ? "START" : "STOP"
+              );
+
+              status.textContent = isMoving
+                ? "검지로 공을 움직여 보세요."
+                : "공이 정지했습니다.";
+
+            // 그림 모드
+            } else {
+
+              drawLine(indexFinger, distance);
+
+              status.textContent = isDrawing
+                ? "그림을 그리는 중입니다."
+                : "엄지와 검지를 모아 주세요.";
+            }
 
           } else {
 
@@ -532,15 +779,22 @@
 
             xValue.textContent = "-";
             yValue.textContent = "-";
+            distanceValue.textContent = "-";
+
+            previousPoint = null;
+            isDrawing = false;
+
+            if (mode === "draw") {
+              updateState("STOP");
+            }
 
             status.textContent =
               "카메라 앞에 손을 보여 주세요.";
-
           }
 
-          // 정지 상태에서도 공은 계속 표시
-          drawBall();
-
+          if (mode === "ball") {
+            drawBall();
+          }
         }
 
         animationId =
@@ -557,17 +811,30 @@
       }
     }
 
-    // 8. 카메라 끄기
+    // 10. 그림 지우기
+    function clearDrawing() {
+
+      drawCtx.clearRect(
+        0, 0,
+        drawingCanvas.width,
+        drawingCanvas.height
+      );
+
+      previousPoint = null;
+    }
+
+    // 11. 카메라 끄기
     function stopCamera() {
 
       running = false;
       isMoving = false;
+      isDrawing = false;
+      previousPoint = null;
 
       if (animationId !== null) {
 
         cancelAnimationFrame(animationId);
         animationId = null;
-
       }
 
       if (stream) {
@@ -577,7 +844,6 @@
         );
 
         stream = null;
-
       }
 
       video.srcObject = null;
@@ -589,8 +855,9 @@
       gestureName.textContent = "-";
       xValue.textContent = "-";
       yValue.textContent = "-";
+      distanceValue.textContent = "-";
 
-      updateMoveState();
+      updateState("STOP");
 
       startBtn.disabled = !gestureRecognizer;
       stopBtn.disabled = true;
@@ -599,11 +866,27 @@
         "카메라가 꺼져 있습니다.";
     }
 
+    // 버튼 연결
     startBtn.addEventListener("click", startCamera);
     stopBtn.addEventListener("click", stopCamera);
 
+    ballModeBtn.addEventListener(
+      "click", () => setMode("ball")
+    );
+
+    drawModeBtn.addEventListener(
+      "click", () => setMode("draw")
+    );
+
+    clearBtn.addEventListener("click", clearDrawing);
+
+    penColor.addEventListener("input", () => {
+      previousPoint = null;
+    });
+
     window.addEventListener("pagehide", stopCamera);
 
+    setMode("ball");
     initializeAI();
 
   </script>
