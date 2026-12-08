@@ -1,0 +1,203 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Interaction Lab</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 30px 20px;
+      background: #0f172a;
+      color: white;
+      font-family: Arial, sans-serif;
+      text-align: center;
+    }
+
+    h1 {
+      font-size: 32px;
+      margin-bottom: 10px;
+    }
+
+    .subtitle {
+      color: #94a3b8;
+      margin-bottom: 30px;
+    }
+
+    .container {
+      max-width: 720px;
+      margin: auto;
+    }
+
+    video {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #000;
+      border: 2px solid #334155;
+      border-radius: 16px;
+      object-fit: contain;
+      transform: scaleX(-1);
+    }
+
+    .buttons {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      margin-top: 20px;
+    }
+
+    button {
+      padding: 14px 24px;
+      border: none;
+      border-radius: 10px;
+      font-size: 16px;
+      font-weight: bold;
+      color: white;
+      cursor: pointer;
+    }
+
+    #startBtn {
+      background: #2563eb;
+    }
+
+    #stopBtn {
+      background: #dc2626;
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    #status {
+      padding: 16px;
+      margin-top: 20px;
+      background: #1e293b;
+      border-radius: 10px;
+      line-height: 1.6;
+    }
+
+    .privacy {
+      font-size: 13px;
+      color: #94a3b8;
+      line-height: 1.6;
+      margin-top: 20px;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="container">
+
+    <h1>AI INTERACTION LAB</h1>
+    <p class="subtitle">카메라를 활용한 인간과 컴퓨터의 상호작용</p>
+
+    <video id="video" autoplay playsinline muted></video>
+
+    <div class="buttons">
+      <button id="startBtn">카메라 켜기</button>
+      <button id="stopBtn" disabled>카메라 끄기</button>
+    </div>
+
+    <div id="status" role="status">
+      카메라가 꺼져 있습니다.
+    </div>
+
+    <p class="privacy">
+      카메라 영상은 현재 화면에만 표시됩니다.<br>
+      오디오를 사용하지 않으며 영상을 저장하거나 외부로 전송하지 않습니다.
+    </p>
+
+  </div>
+
+  <script>
+    const video = document.getElementById("video");
+    const startBtn = document.getElementById("startBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const status = document.getElementById("status");
+
+    let stream = null;
+
+    // 카메라 켜기
+    async function startCamera() {
+
+      if (stream) return;
+
+      startBtn.disabled = true;
+      status.textContent = "카메라 연결 중입니다.";
+
+      try {
+
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error("카메라를 지원하지 않는 접속 환경입니다. HTTPS 주소로 접속해 주세요.");
+        }
+
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: "user"
+          },
+          audio: false
+        });
+
+        video.srcObject = stream;
+        await video.play();
+
+        status.textContent = "카메라가 정상적으로 작동하고 있습니다.";
+        stopBtn.disabled = false;
+
+      } catch (error) {
+
+        stopCamera();
+
+        if (error.name === "NotAllowedError") {
+          status.textContent =
+            "카메라 사용 권한이 거부되었습니다. 브라우저 설정에서 카메라 사용을 허용해 주세요.";
+
+        } else if (error.name === "NotFoundError") {
+          status.textContent =
+            "카메라를 찾을 수 없습니다. 카메라 연결 상태를 확인해 주세요.";
+
+        } else if (error.name === "NotReadableError") {
+          status.textContent =
+            "카메라를 사용할 수 없습니다. 다른 프로그램이 카메라를 사용 중인지 확인해 주세요.";
+
+        } else {
+          status.textContent = "카메라 오류: " + error.message;
+        }
+      }
+    }
+
+    // 카메라 끄기
+    function stopCamera() {
+
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+      }
+
+      video.srcObject = null;
+
+      status.textContent = "카메라가 꺼져 있습니다.";
+
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+    }
+
+    // 버튼과 함수 연결
+    startBtn.addEventListener("click", startCamera);
+    stopBtn.addEventListener("click", stopCamera);
+
+    // 페이지를 떠날 때 카메라 종료
+    window.addEventListener("pagehide", stopCamera);
+
+  </script>
+
+</body>
+</html>
