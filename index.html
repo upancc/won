@@ -49,8 +49,6 @@
       left: 0;
       width: 100%;
       height: 100%;
-
-      /* 영상과 캔버스를 함께 좌우 반전 */
       transform: scaleX(-1);
     }
 
@@ -96,24 +94,41 @@
       line-height: 1.6;
     }
 
-    .coordinates {
-      display: flex;
+    .dashboard {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
       gap: 12px;
       margin-top: 15px;
     }
 
-    .coordinate {
-      flex: 1;
+    .panel {
       background: #1e293b;
-      padding: 20px;
+      padding: 20px 10px;
       border-radius: 12px;
     }
 
-    .coordinate strong {
+    .panel strong {
       display: block;
-      font-size: 30px;
+      font-size: 24px;
       color: #facc15;
       margin-top: 10px;
+      overflow-wrap: anywhere;
+    }
+
+    #moveState.start {
+      color: #4ade80;
+    }
+
+    #moveState.stop {
+      color: #f87171;
+    }
+
+    .guide {
+      background: #1e293b;
+      border-radius: 12px;
+      padding: 15px;
+      margin-top: 15px;
+      line-height: 1.8;
     }
 
     .privacy {
@@ -131,7 +146,7 @@
     <h1>AI INTERACTION LAB</h1>
 
     <p class="subtitle">
-      검지로 노란색 공을 움직여 보세요!
+      손동작으로 노란색 공을 제어해 보세요!
     </p>
 
     <div class="camera-box">
@@ -148,18 +163,34 @@
       AI 모델을 불러오는 중입니다.
     </div>
 
-    <h3>검지 끝(8번) 좌표</h3>
+    <div class="dashboard">
 
-    <div class="coordinates">
-      <div class="coordinate">
-        X 좌표
+      <div class="panel">
+        현재 손동작
+        <strong id="gestureName">-</strong>
+      </div>
+
+      <div class="panel">
+        공 이동 상태
+        <strong id="moveState" class="stop">STOP</strong>
+      </div>
+
+      <div class="panel">
+        검지 X 좌표
         <strong id="xValue">-</strong>
       </div>
 
-      <div class="coordinate">
-        Y 좌표
+      <div class="panel">
+        검지 Y 좌표
         <strong id="yValue">-</strong>
       </div>
+
+    </div>
+
+    <div class="guide">
+      🖐 손바닥 펼치기 : START<br>
+      ✊ 주먹 쥐기 : STOP<br>
+      ✌ 기타 손동작 : 이전 상태 유지
     </div>
 
     <p class="privacy">
@@ -182,6 +213,9 @@
     const xValue = document.getElementById("xValue");
     const yValue = document.getElementById("yValue");
 
+    const gestureName = document.getElementById("gestureName");
+    const moveState = document.getElementById("moveState");
+
     const cameraBox = document.querySelector(".camera-box");
 
     let GestureRecognizer;
@@ -192,10 +226,13 @@
     let animationId = null;
     let lastVideoTime = -1;
 
-    // 노란색 공의 설정
+    // 공 이동 상태: 처음에는 정지
+    let isMoving = false;
+
+    // 공의 위치와 크기
     const ball = {
-      x: 0,
-      y: 0,
+      x: 0.5,
+      y: 0.5,
       radius: 20,
       color: "#ffdd00"
     };
@@ -247,7 +284,6 @@
           "AI 모델 로딩 오류: " + error.message;
 
         console.error(error);
-
       }
     }
 
@@ -280,8 +316,13 @@
         video.srcObject = stream;
         await video.play();
 
-        // 영상과 캔버스의 크기를 동일하게 설정
         resizeCanvas();
+
+        ball.x = 0.5;
+        ball.y = 0.5;
+
+        isMoving = false;
+        updateMoveState();
 
         running = true;
         lastVideoTime = -1;
@@ -289,7 +330,7 @@
         stopBtn.disabled = false;
 
         status.textContent =
-          "카메라 앞에 손을 보여 주세요.";
+          "손바닥을 펼쳐 공 이동을 시작하세요.";
 
         detectHand();
 
@@ -321,7 +362,7 @@
       }
     }
 
-    // 3. 캔버스 크기 맞추기
+    // 3. 영상과 캔버스 크기 맞추기
     function resizeCanvas() {
 
       if (!video.videoWidth || !video.videoHeight) return;
@@ -331,10 +372,36 @@
 
       cameraBox.style.aspectRatio =
         `${video.videoWidth} / ${video.videoHeight}`;
-
     }
 
-    // 4. 노란색 공 그리기
+    // 4. START / STOP 화면 표시
+    function updateMoveState() {
+
+      moveState.textContent =
+        isMoving ? "START" : "STOP";
+
+      moveState.className =
+        isMoving ? "start" : "stop";
+    }
+
+    // 5. 손동작에 따른 이동 상태 변경
+    function controlBall(gesture) {
+
+      if (gesture === "Open_Palm") {
+
+        isMoving = true;
+
+      } else if (gesture === "Closed_Fist") {
+
+        isMoving = false;
+
+      }
+
+      // 기타 손동작은 이전 상태 유지
+      updateMoveState();
+    }
+
+    // 6. 노란색 공 그리기
     function drawBall() {
 
       ctx.save();
@@ -342,25 +409,23 @@
       ctx.beginPath();
 
       ctx.arc(
-        ball.x,
-        ball.y,
+        ball.x * canvas.width,
+        ball.y * canvas.height,
         ball.radius,
         0,
         Math.PI * 2
       );
 
       ctx.fillStyle = ball.color;
-
       ctx.shadowColor = "#ffdd00";
       ctx.shadowBlur = 15;
 
       ctx.fill();
 
       ctx.restore();
-
     }
 
-    // 5. 실시간 손 인식
+    // 7. 실시간 손 인식
     function detectHand() {
 
       if (!running) return;
@@ -387,7 +452,6 @@
               performance.now()
             );
 
-          // 이전 화면의 점, 선, 공 지우기
           ctx.clearRect(
             0, 0, canvas.width, canvas.height
           );
@@ -396,7 +460,7 @@
 
             const landmarks = result.landmarks[0];
 
-            // 손의 연결선 표시
+            // 손의 연결선 그리기
             drawingUtils.drawConnectors(
               landmarks,
               GestureRecognizer.HAND_CONNECTIONS,
@@ -406,7 +470,7 @@
               }
             );
 
-            // 손의 특징점 21개 표시
+            // 특징점 21개 그리기
             drawingUtils.drawLandmarks(
               landmarks,
               {
@@ -416,41 +480,67 @@
               }
             );
 
-            // 검지 끝(8번)의 좌표 가져오기
+            // 현재 손동작 이름 가져오기
+            const gesture =
+              result.gestures?.[0]?.[0]?.categoryName
+              || "None";
+
+            gestureName.textContent = gesture;
+
+            // 손동작에 따라 START / STOP 결정
+            controlBall(gesture);
+
+            // 검지 끝 좌표
             const indexFinger = landmarks[8];
 
-            // 검지 좌표를 공의 위치에 연결
-            ball.x = indexFinger.x * canvas.width;
-            ball.y = indexFinger.y * canvas.height;
+            // START 상태에서만 공 위치 변경
+            if (isMoving) {
 
-            // 노란색 공 표시
-            drawBall();
+              ball.x = indexFinger.x;
+              ball.y = indexFinger.y;
 
-            // 공의 중심에 검지 특징점 표시
+            }
+
+            // 검지 끝을 빨간색으로 표시
             ctx.beginPath();
-            ctx.arc(ball.x, ball.y, 4, 0, Math.PI * 2);
+
+            ctx.arc(
+              indexFinger.x * canvas.width,
+              indexFinger.y * canvas.height,
+              6,
+              0,
+              Math.PI * 2
+            );
+
             ctx.fillStyle = "#ff3333";
             ctx.fill();
 
-            // 사용자에게 보이는 화면 기준 좌표
+            // 화면 방향에 맞는 좌표 표시
             xValue.textContent =
               (1 - indexFinger.x).toFixed(3);
 
             yValue.textContent =
               indexFinger.y.toFixed(3);
 
-            status.textContent =
-              "손 인식 성공! 검지로 공을 움직여 보세요.";
+            status.textContent = isMoving
+              ? "START : 검지로 공을 움직여 보세요."
+              : "STOP : 공이 정지했습니다.";
 
           } else {
+
+            gestureName.textContent = "No Hand";
 
             xValue.textContent = "-";
             yValue.textContent = "-";
 
             status.textContent =
-              "손을 찾는 중입니다.";
+              "카메라 앞에 손을 보여 주세요.";
 
           }
+
+          // 정지 상태에서도 공은 계속 표시
+          drawBall();
+
         }
 
         animationId =
@@ -464,14 +554,14 @@
           "손 인식 오류: " + error.message;
 
         console.error(error);
-
       }
     }
 
-    // 6. 카메라 끄기
+    // 8. 카메라 끄기
     function stopCamera() {
 
       running = false;
+      isMoving = false;
 
       if (animationId !== null) {
 
@@ -496,15 +586,17 @@
         0, 0, canvas.width, canvas.height
       );
 
+      gestureName.textContent = "-";
       xValue.textContent = "-";
       yValue.textContent = "-";
+
+      updateMoveState();
 
       startBtn.disabled = !gestureRecognizer;
       stopBtn.disabled = true;
 
       status.textContent =
         "카메라가 꺼져 있습니다.";
-
     }
 
     startBtn.addEventListener("click", startCamera);
